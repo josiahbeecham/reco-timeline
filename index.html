@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RECO — Flow</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=Hanken+Grotesk:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#18130F; --ink-2:#1f1914;
+    --ember:#C75E31; --ember-soft:rgba(199,94,49,.14); --ember-line:rgba(199,94,49,.55);
+    --bone:#ECE4D7; --bone-dim:#d8cdbb; --muted:#8a7f70; --line:#3a3128;
+    --serif:'Newsreader',Georgia,serif; --sans:'Hanken Grotesk',system-ui,sans-serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  body{background:var(--ink);color:var(--bone);font-family:var(--sans);line-height:1.5;-webkit-font-smoothing:antialiased;padding:clamp(26px,4vw,52px) 0 70px}
+  .head{max-width:820px;padding:0 clamp(20px,5vw,56px);margin-bottom:26px}
+  .eyebrow{font-size:11.5px;letter-spacing:.32em;text-transform:uppercase;color:var(--ember);font-weight:600;margin-bottom:14px}
+  h1{font-family:var(--serif);font-weight:400;font-size:clamp(32px,5.5vw,54px);line-height:1.04;letter-spacing:-.02em;margin-bottom:15px}
+  h1 em{font-style:italic;color:var(--ember)}
+  .lede{font-size:clamp(15px,1.8vw,17px);color:var(--bone-dim);max-width:700px}
+  .legend{display:flex;flex-wrap:wrap;gap:18px;margin-top:20px}
+  .legend span{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--muted)}
+  .dot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+  .dot.done{background:var(--ember)} .dot.active{background:var(--ember);box-shadow:0 0 0 3px var(--ember-soft)}
+  .dot.next{background:transparent;border:1.5px solid var(--bone-dim)} .dot.later{background:transparent;border:1.5px dashed var(--line)}
+
+  .hint{font-size:12px;color:var(--muted);padding:0 clamp(20px,5vw,56px);margin-bottom:10px;font-style:italic;font-family:var(--serif)}
+  .scroll{overflow-x:auto;overflow-y:hidden;padding:0 clamp(20px,5vw,56px);scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+  .scroll::-webkit-scrollbar{height:9px}.scroll::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px}
+
+  .canvas{position:relative;width:2080px;height:1040px}
+  svg.wires{position:absolute;inset:0;width:2080px;height:1040px;z-index:1;pointer-events:none;overflow:visible}
+
+  /* spine nodes — spine centered at y=520 */
+  .nodeDot{position:absolute;width:18px;height:18px;border-radius:50%;background:var(--ink);border:2.5px solid var(--line);z-index:6;transform:translate(-50%,-50%)}
+  .nodeDot.done{background:var(--ember);border-color:var(--ember)}
+  .nodeDot.active{background:var(--ember);border-color:var(--ember);box-shadow:0 0 0 5px var(--ember-soft)}
+  .nodeDot.next{border-color:var(--bone-dim)}
+
+  /* node label card sits just above OR below its dot; we alternate to avoid crowding */
+  .nlabel{position:absolute;z-index:5;transform:translateX(-50%);text-align:center;width:206px}
+  .nlabel .ph{font-size:10px;letter-spacing:.18em;text-transform:uppercase;font-weight:600;color:var(--muted);margin-bottom:3px}
+  .nlabel.done .ph,.nlabel.active .ph{color:var(--ember)}
+  .nlabel h2{font-family:var(--serif);font-weight:400;font-size:20px;line-height:1.05;letter-spacing:-.01em}
+  .nlabel .sub{font-size:11px;color:var(--bone-dim);margin-top:4px;line-height:1.34}
+  .chips{position:absolute;z-index:4;transform:translateX(-50%);width:200px;display:flex;flex-direction:column;gap:4px}
+  .chips li{list-style:none;position:relative;padding-left:16px;font-size:10.5px;color:var(--bone-dim);line-height:1.3}
+  .chips li::before{content:"";position:absolute;left:0;top:5px;width:7px;height:7px;border-radius:50%}
+  li.d::before{background:var(--ember)} li.d{color:var(--bone)}
+  li.a::before{background:var(--ember);box-shadow:0 0 0 2px var(--ember-soft)}
+  li.n::before{background:transparent;border:1.3px solid var(--bone-dim)}
+  li.l::before{background:transparent;border:1.3px dashed var(--line)} li.l{color:var(--muted)}
+
+  /* bracket band that forks off the spine */
+  .band{position:absolute;z-index:3;border:1.4px solid var(--ember-line);background:rgba(199,94,49,.05);border-radius:10px}
+  .bhead{position:absolute;left:18px;font-family:var(--serif);font-size:18px;color:var(--bone)}
+  .bnote{position:absolute;left:18px;right:120px;font-size:11px;color:var(--muted);line-height:1.36}
+  .bstate{position:absolute;right:14px;font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;padding:3px 9px;border-radius:20px;border:1px solid var(--ember-line);color:var(--ember)}
+  .bstate.now{background:var(--ember);border-color:var(--ember);color:var(--ink)}
+
+  /* marketing rail */
+  .mlabel{position:absolute;z-index:4;font-family:var(--serif);font-style:italic;font-size:15px;color:var(--ember)}
+  .mseg{position:absolute;z-index:4;transform:translateX(-50%);text-align:center;width:220px}
+  .mseg .ph{font-size:9.5px;letter-spacing:.15em;text-transform:uppercase;color:var(--ember);font-weight:600;margin-bottom:3px}
+  .mseg h4{font-family:var(--serif);font-size:16px;font-weight:400;margin-bottom:3px}
+  .mseg p{font-size:11px;color:var(--bone-dim);line-height:1.36}
+
+  .foot{margin-top:30px;padding:24px clamp(20px,5vw,56px) 0;border-top:1px solid var(--line);font-size:13px;color:var(--muted);max-width:700px;font-style:italic;font-family:var(--serif)}
+</style>
+</head>
+<body>
+
+  <div class="head">
+    <div class="eyebrow">RECO · Flow</div>
+    <h1>From <em>hiding</em> to <em>held</em> — the flow.</h1>
+    <p class="lede">One main line down the middle: Prototype &amp; Spec → Learning the stack → App building → Site building → Incorporation → Beta → Live. Each step precedes everything after it. Legal forks off above the line and carries through to Live. Funding forks off below, and Marketing runs below funding as one continuous track in three zones, past launch.</p>
+    <div class="legend">
+      <span><i class="dot done"></i>Done</span>
+      <span><i class="dot active"></i>In progress</span>
+      <span><i class="dot next"></i>Up next</span>
+      <span><i class="dot later"></i>Later / gated</span>
+    </div>
+  </div>
+
+  <p class="hint">→ scroll sideways to follow the full flow</p>
+
+  <div class="scroll">
+    <div class="canvas">
+
+      <!-- spine y=520. nodes x: proto 120, learning 360, build 600, site 850, incorp 1110, beta 1420, live 1760 -->
+      <svg class="wires" viewBox="0 0 2080 1040" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="sg" x1="0" y1="0" x2="1" y2="0">
+            <stop offset="0%" stop-color="#C75E31"/><stop offset="26%" stop-color="#C75E31"/>
+            <stop offset="26%" stop-color="#3a3128"/><stop offset="100%" stop-color="#3a3128"/>
+          </linearGradient>
+        </defs>
+
+        <!-- SPINE (centered) -->
+        <line x1="120" y1="520" x2="1880" y2="520" stroke="url(#sg)" stroke-width="4" stroke-linecap="round"/>
+
+        <!-- LEGAL forks straight UP off the spine at Incorporation (1110) and at Live (1760), into the band border (y=360) -->
+        <line x1="1110" y1="520" x2="1110" y2="360" stroke="var(--ember-line)" stroke-width="2.2"/>
+        <line x1="1760" y1="520" x2="1760" y2="360" stroke="var(--ember-line)" stroke-width="2.2"/>
+
+        <!-- FUNDING forks straight DOWN off the spine at Incorporation (1110) and Live (1760), into the band border (y=620) -->
+        <line x1="1110" y1="520" x2="1110" y2="620" stroke="var(--ember-line)" stroke-width="2.2"/>
+        <line x1="1760" y1="520" x2="1760" y2="620" stroke="var(--ember-line)" stroke-width="2.2"/>
+
+        <!-- MARKETING rail y=900, ties straight UP to the spine nodes directly above each zone -->
+        <line x1="180" y1="900" x2="1960" y2="900" stroke="var(--ember-line)" stroke-width="2.4"/>
+        <path d="M1972,900 l-13,-6 l0,12 z" fill="var(--ember-line)"/>
+        <!-- Pre-Beta ties to Incorporation (1110); Pre-Launch ties to Beta (1420); Post-Launch ties to Live (1760) -->
+        <line x1="1110" y1="900" x2="1110" y2="529" stroke="var(--ember-line)" stroke-width="1.6" stroke-dasharray="3 6"/>
+        <line x1="1420" y1="900" x2="1420" y2="529" stroke="var(--ember-line)" stroke-width="1.6" stroke-dasharray="3 6"/>
+        <line x1="1760" y1="900" x2="1760" y2="529" stroke="var(--ember-line)" stroke-width="1.6" stroke-dasharray="3 6"/>
+      </svg>
+
+      <!-- SPINE NODE DOTS -->
+      <div class="nodeDot done"   style="left:120px;top:520px"></div>
+      <div class="nodeDot active" style="left:360px;top:520px"></div>
+      <div class="nodeDot next"   style="left:600px;top:520px"></div>
+      <div class="nodeDot next"   style="left:850px;top:520px"></div>
+      <div class="nodeDot next"   style="left:1110px;top:520px"></div>
+      <div class="nodeDot next"   style="left:1420px;top:520px"></div>
+      <div class="nodeDot later"  style="left:1760px;top:520px"></div>
+
+      <!-- NODE LABELS — alternate above / below the spine to keep it readable -->
+      <!-- Prototype (above) -->
+      <div class="nlabel done" style="left:120px;top:386px">
+        <div class="ph">Complete</div><h2>Prototype &amp; Spec</h2>
+        <div class="sub">Two Base44 builds + PRD v0.3</div>
+      </div>
+      <ul class="chips" style="left:120px;top:548px">
+        <li class="d">Base44 beta — RLS verified</li>
+        <li class="d">Brand & design system</li>
+        <li class="d">Stack chosen</li>
+      </ul>
+
+      <!-- Learning (above) -->
+      <div class="nlabel active" style="left:360px;top:380px">
+        <div class="ph">You are here</div><h2>Learning the Stack</h2>
+        <div class="sub">JS → RN/Expo → Supabase → Cursor</div>
+      </div>
+      <ul class="chips" style="left:360px;top:548px">
+        <li class="a">JavaScript — in progress</li>
+        <li class="n">RN / Expo · Supabase</li>
+        <li class="n">Git · Cursor flow</li>
+      </ul>
+
+      <!-- App Building (above) -->
+      <div class="nlabel next" style="left:600px;top:380px">
+        <div class="ph">Up next</div><h2>App Building</h2>
+        <div class="sub">"Held" on the production stack</div>
+      </div>
+      <ul class="chips" style="left:600px;top:548px">
+        <li class="n">Port core screens</li>
+        <li class="n">Supabase · pgvector · Claude API</li>
+        <li class="n">RevenueCat paywall</li>
+        <li class="n">Connection layer (pre-attorney)</li>
+      </ul>
+
+      <!-- Site Building (above) -->
+      <div class="nlabel next" style="left:850px;top:386px">
+        <div class="ph">Then</div><h2>Site Building</h2>
+        <div class="sub">Framer waitlist — "hiding to held"</div>
+      </div>
+      <ul class="chips" style="left:850px;top:548px">
+        <li class="n">Landing page + waitlist capture</li>
+        <li class="n">Proves demand pre-launch</li>
+      </ul>
+
+      <!-- Incorporation (above, tucked just under the legal band) -->
+      <div class="nlabel next" style="left:1110px;top:408px">
+        <div class="ph">Then</div><h2>Incorporation</h2>
+        <div class="sub">Making the business real</div>
+      </div>
+      <ul class="chips" style="left:1110px;top:548px">
+        <li class="n">LLC formation</li>
+        <li class="n">EIN · business bank accounts</li>
+        <li class="n">Trademark · company email</li>
+      </ul>
+
+      <!-- Beta (above) -->
+      <div class="nlabel next" style="left:1420px;top:386px">
+        <div class="ph">Then</div><h2>Beta</h2>
+        <div class="sub">Waitlist → real app · 5 metrics</div>
+      </div>
+      <ul class="chips" style="left:1420px;top:548px">
+        <li class="n">Founder 7-day test</li>
+        <li class="n">Onboard waitlist</li>
+        <li class="n">Measure PMF → iterate/launch</li>
+      </ul>
+
+      <!-- Live (above) -->
+      <div class="nlabel later" style="left:1760px;top:386px">
+        <div class="ph">The horizon</div><h2>Live</h2>
+        <div class="sub">App Store + Play</div>
+      </div>
+      <ul class="chips" style="left:1760px;top:548px">
+        <li class="l">Pen test + OWASP</li>
+        <li class="l">EAS → store submit</li>
+      </ul>
+
+      <!-- LEGAL band — forks ABOVE the spine, Incorporation → Live -->
+      <div class="band legal" style="left:1110px;top:210px;width:650px;height:150px">
+        <span class="bhead" style="top:14px">Legal</span>
+        <span class="bstate now" style="top:16px">Schedule attorney convo</span>
+        <span class="bnote" style="top:52px">Attorney-reviewed Terms, Privacy, AI disclaimer, helper/peer framing, CSAM carve-out. Runs alongside and gates Live.</span>
+      </div>
+
+      <!-- FUNDING band — forks BELOW the spine, Incorporation → Live -->
+      <div class="band funding" style="left:1110px;top:620px;width:650px;height:120px">
+        <span class="bhead" style="bottom:58px">Funding</span>
+        <span class="bstate" style="top:14px">After beta signal</span>
+        <span class="bnote" style="bottom:14px">Raise toward production, security, legal & marketing. Strongest once beta shows real PMF.</span>
+      </div>
+
+      <!-- MARKETING rail + zones (below funding), each directly under its spine attach point -->
+      <div class="mlabel" style="left:0;top:866px">Marketing — one continuous track, three zones, continues past launch</div>
+      <div class="mseg" style="left:1110px;top:920px">
+        <div class="ph">Zone 1 · ties to incorporation</div><h4>Pre-Beta</h4>
+        <p>Grow the waitlist; build quiet anticipation while the company stands up and the app is built.</p>
+      </div>
+      <div class="mseg" style="left:1420px;top:920px">
+        <div class="ph">Zone 2 · ties to beta</div><h4>Pre-Launch</h4>
+        <p>Turn beta testimonials + waitlist into launch-day momentum.</p>
+      </div>
+      <div class="mseg" style="left:1760px;top:920px">
+        <div class="ph">Zone 3 · ties to live →</div><h4>Post-Launch</h4>
+        <p>Sustained growth engine — the line that keeps running.</p>
+      </div>
+
+    </div>
+  </div>
+
+  <p class="foot">A mirror that reflects your own values back — built to make itself less necessary over time. The line moves when the build does.</p>
+
+</body>
+</html>
